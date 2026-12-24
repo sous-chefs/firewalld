@@ -16,7 +16,7 @@
 | --------        | ----  | -----             | ---------- | --------                                                                                                                                                         | ------------------------------ |
 | `description`   |       | `String`          |            | see description tag in [firewalld.policy(5)](https://firewalld.org/documentation/man-pages/firewalld.policy.html).                                               |                                |
 | `egress_zones`  |       | `[Array, String]` |            | array of zone names. See egress-zone tag in [firewalld.policy(5)](https://firewalld.org/documentation/man-pages/firewalld.policy.html).                          |                                |
-| `forward_ports` |       | `[Array, String]` |            | array of [port, protocol, to-port, to-addr]. See forward-port tag in [firewalld.policy(5)](https://firewalld.org/documentation/man-pages/firewalld.policy.html). |                                |
+| `forward_ports` |       | `[Array, String, Hash]` |            | array of [port, protocol, to-port, to-addr]. See forward-port tag in [firewalld.policy(5)](https://firewalld.org/documentation/man-pages/firewalld.policy.html). |                                |
 | `icmp_blocks`   |       | `[Array, String]` |            | array of icmp-blocks. See icmp-block tag in [firewalld.policy(5)](https://firewalld.org/documentation/man-pages/firewalld.policy.html).                          |                                |
 | `ingress_zones` |       | `[Array, String]` |            | array of zone names. See ingress-zone tag in [firewalld.policy(5)](https://firewalld.org/documentation/man-pages/firewalld.policy.html).                         |                                |
 | `masquerade`    |       | `[true, false]`   |            | see masquerade tag in [firewalld.policy(5)](https://firewalld.org/documentation/man-pages/firewalld.policy.html).                                                |                                |
@@ -40,3 +40,23 @@ Use `action :delete` to remove the named permanent object and reload firewalld.
 An absent object is a no-op. Unspecified optional properties are preserved;
 explicit false and empty arrays are applied. The description defaults to the
 resource name. Declare `firewalld 'default'` first to install and load D-Bus.
+
+## Port forwarding
+
+Use a single string or hash, or an array mixing both forms. Hash keys may be
+strings or symbols. The resource accepts numeric ports and ascending ranges
+from 1 through 65535 with `tcp`, `udp`, `sctp` or `dccp`.
+
+```ruby
+firewalld_policy 'managed' do
+  forward_ports [
+    { port: 443, protocol: 'tcp', to_port: 8443 },
+    'port=53:proto=udp:toaddr=192.0.2.10',
+  ]
+end
+```
+
+Provide `to_port` for local forwarding or `to_address` for a remote IPv4 or
+IPv6 address. A remote destination can also specify `to_port`. Exact duplicates
+are removed without changing the order of the remaining forwards. An empty
+array clears the list.

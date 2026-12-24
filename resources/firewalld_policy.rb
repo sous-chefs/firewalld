@@ -15,9 +15,9 @@ property :egress_zones,
          description: 'array of zone names. See egress-zone tag in firewalld.policy(5).',
          coerce: proc { |o| Array(o) }
 property :forward_ports,
-         [Array, String],
-         description: 'array of `portid[-portid]:proto=protocol[:toport=portid[-portid]][:toaddr=address[/mask]]`. See forward-port tag in firewalld.policy(5).',
-         coerce: proc { |o| Array(o) }
+         [Array, String, Hash],
+         description: 'One or more port forwarding strings or hashes with port, protocol, to_port and to_address.',
+         coerce: proc { |value| normalise_forward_ports(value) }
 property :icmp_blocks,
          [Array, String],
          description: 'array of icmp-blocks. See icmp-block tag in firewalld.policy(5).'
