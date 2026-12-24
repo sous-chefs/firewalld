@@ -24,11 +24,12 @@ property :type,
            %w(hash:ip hash:ip,mark hash:ip,port hash:ip,port,ip hash:ip,port,net hash:mac hash:net hash:net,iface hash:net,net hash:net,port hash:net,port,net)
 property :options,
          Hash,
-         description: 'hash of {option : value} . See options tag in firewalld.ipset(5).'
+         description: 'hash of {option : value} . See options tag in firewalld.ipset(5).',
+         coerce: proc { |options| options.transform_keys(&:to_s).transform_values(&:to_s) }
 property :entries,
          [Array, String],
          description: 'array of entries, see entry tag in firewalld.ipset(5).',
-         coerce: proc { |o| Array(o) }
+         coerce: proc { |values| Array(values).uniq.sort }
 
 load_current_value do |new_resource|
   sysbus = DBus.system_bus
@@ -81,9 +82,11 @@ action :update do
       ipset.setDescription default_description(new_resource)
       reload = true
     end
-    converge_if_changed :type do
-      ipset.setType new_resource.type
-      reload = true
+    if new_resource.property_is_set?(:type)
+      converge_if_changed :type do
+        ipset.setType new_resource.type
+        reload = true
+      end
     end
     converge_if_changed :options do
       ipset.setOptions(new_resource.options || {})
@@ -102,6 +105,14 @@ action :update do
   end
 end
 
+action :add_entries do
+  change_entries(:add)
+end
+
+action :remove_entries do
+  change_entries(:remove)
+end
+
 action :delete do
   delete_dbus_object('IPSet', 'ipset')
 end
@@ -109,4 +120,26 @@ end
 action_class do
   include FirewallCookbook::Helpers
   include FirewallCookbook::Helpers::FirewalldDBus
+
+  def change_entries(operation)
+    raise ArgumentError, 'Provide entries to manage' if new_resource.entries.nil? || new_resource.entries.empty?
+
+    dbus = DBus.system_bus
+    config = config_interface(dbus)
+    name = new_resource.short
+    unless config.getIPSetNames.include?(name)
+      return if operation == :remove
+      raise ArgumentError, "Create ipset #{name} before adding entries"
+    end
+
+    ipset = ipset_interface(dbus, config.getIPSetByName(name))
+    current = ipset.getEntries
+    desired = operation == :add ? current | new_resource.entries : current - new_resource.entries
+    return if desired == current
+
+    converge_by("#{operation} entries in ipset #{name}") do
+      ipset.setEntries(desired)
+      firewalld_interface(dbus).reload
+    end
+  end
 end
