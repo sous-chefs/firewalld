@@ -26,4 +26,4 @@ firewalld_config 'some values' do
 end
 ```
 
-See the [recipe used for testing](../../test/fixtures/cookbooks/firewalld-test/recipes/default.rb).
+See the [recipe used for testing](../../test/cookbooks/test/recipes/firewalld_dbus.rb).
