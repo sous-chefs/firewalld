@@ -9,13 +9,13 @@ This file is used to list changes made in each version of the firewall cookbook.
 
 ### Features
 
-* manage firewalld IP set membership incrementally ([#21](https://github.com/sous-chefs/firewalld/issues/21)) ([e49fa27](https://github.com/sous-chefs/firewalld/commit/e49fa2725a30204275d899aa6dc631b2fe2e87a2))
-* support structured firewalld port forwarding in zones and policies ([#23](https://github.com/sous-chefs/firewalld/issues/23)) ([cb3b277](https://github.com/sous-chefs/firewalld/commit/cb3b277e62c1b2cbaa2c54653d3b8725e537a11d))
+- manage firewalld IP set membership incrementally ([#21](https://github.com/sous-chefs/firewalld/issues/21)) ([e49fa27](https://github.com/sous-chefs/firewalld/commit/e49fa2725a30204275d899aa6dc631b2fe2e87a2))
+- support structured firewalld port forwarding in zones and policies ([#23](https://github.com/sous-chefs/firewalld/issues/23)) ([cb3b277](https://github.com/sous-chefs/firewalld/commit/cb3b277e62c1b2cbaa2c54653d3b8725e537a11d))
 
 
 ### Bug Fixes
 
-* reconcile firewalld service definitions in one D-Bus write ([#22](https://github.com/sous-chefs/firewalld/issues/22)) ([ebcfddd](https://github.com/sous-chefs/firewalld/commit/ebcfddddd4c883cce10ebf0d24ed5d2a2735d870))
+- reconcile firewalld service definitions in one D-Bus write ([#22](https://github.com/sous-chefs/firewalld/issues/22)) ([ebcfddd](https://github.com/sous-chefs/firewalld/commit/ebcfddddd4c883cce10ebf0d24ed5d2a2735d870))
 
 ## [7.0.0](https://github.com/sous-chefs/firewalld/compare/v6.2.7...v7.0.0) (2026-11-12)
 
