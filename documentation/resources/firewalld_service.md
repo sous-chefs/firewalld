@@ -35,3 +35,15 @@ Use `action :delete` to remove the named permanent object and reload firewalld.
 An absent object is a no-op. Unspecified optional properties are preserved;
 explicit false and empty arrays are applied. The description defaults to the
 resource name. Declare `firewalld 'default'` first to install and load D-Bus.
+
+## Service settings
+
+Supply ports and source ports as `port/protocol`, for example
+`443/tcp` or `10000-10010/udp`. Protocols for port pairs are `tcp`, `udp`,
+`sctp` or `dccp`. Destination keys may be symbols or strings for `ipv4`
+and `ipv6`. A service cannot include itself.
+
+Chef sends all settings in one request when creating a service. On later
+runs it combines changed settings into one update and reloads once. List
+order and duplicates are ignored. Use an empty array to clear a list or
+`destination({})` to clear both destination families.

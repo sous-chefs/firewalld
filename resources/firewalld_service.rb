@@ -20,30 +20,31 @@ property :description,
 property :ports,
          [Array, String],
          description: 'array of port and protocol pairs. See port tag in firewalld.service(5).',
-         coerce: proc { |o| Array(o) }
+         coerce: proc { |o| Array(o).uniq.sort }
 property :module_names,
          [Array, String],
          description: 'array of kernel netfilter helpers, see module tag in firewalld.service(5).',
-         coerce: proc { |o| Array(o) }
+         coerce: proc { |o| Array(o).uniq.sort }
 property :destination,
          Hash,
-         description: 'hash of {IP family : IP address} where \'IP family\' key can be either \'ipv4\' or \'ipv6\'. See destination tag in firewalld.service(5).'
+         description: 'hash of {IP family : IP address} where \'IP family\' key can be either \'ipv4\' or \'ipv6\'. See destination tag in firewalld.service(5).',
+         coerce: proc { |destinations| destinations.transform_keys(&:to_s) }
 property :protocols,
          [Array, String],
          description: 'array of protocols, see protocol tag in firewalld.service(5).',
-         coerce: proc { |o| Array(o) }
+         coerce: proc { |o| Array(o).uniq.sort }
 property :source_ports,
          [Array, String],
          description: 'array of port and protocol pairs. See source-port tag in firewalld.service(5).',
-         coerce: proc { |o| Array(o) }
+         coerce: proc { |o| Array(o).uniq.sort }
 property :includes,
          [Array, String],
          description: 'array of service includes, see include tag in firewalld.service(5).',
-         coerce: proc { |o| Array(o) }
+         coerce: proc { |o| Array(o).uniq.sort }
 property :helpers,
          [Array, String],
          description: 'array of service helpers, see helper tag in firewalld.service(5).',
-         coerce: proc { |o| Array(o) }
+         coerce: proc { |o| Array(o).uniq.sort }
 
 load_current_value do |new_resource|
   sysbus = DBus.system_bus
@@ -67,38 +68,18 @@ end
 
 action :update do
   dbus = DBus.system_bus
-  fw = firewalld_interface(dbus)
-  fw_config = config_interface(dbus)
-  reload = false
-  unless fw_config.getServiceNames.include?(new_resource.short)
-    converge_by "Add Service #{new_resource.short}" do
-      fw_config.addService2(new_resource.short, {})
-    end
-    return if whyrun_mode?
-    reload = true
-  end
-
-  service_path = fw_config.getServiceByName(new_resource.short)
-  service = service_interface(dbus, service_path)
-  properties = new_resource.class.state_properties.map(&:name)
-  properties.each do |property|
-    new_value = new_resource.send(property)
-    next if new_value.nil?
-    if [:ports, :source_ports].include?(property)
-      new_value = DBus.variant('a(ss)', new_value.map { |e| e.split('/') })
-    elsif property == :description
-      new_value = default_description(new_resource)
-    end
-    converge_if_changed property do
-      key = property == :module_names ? 'modules' : property.to_s
-      service.update2({ key => new_value })
-      reload = true
-    end
-  end
-
-  if reload
-    converge_by ['reload permanent configuration of firewalld'] do
-      fw.reload
+  config = config_interface(dbus)
+  name = new_resource.short
+  exists = config.getServiceNames.include?(name)
+  settings = service_settings(exists)
+  unless exists && settings.empty?
+    converge_by("Configure firewalld service #{name}") do
+      if exists
+        service_interface(dbus, config.getServiceByName(name)).update2(settings)
+      else
+        config.addService2(name, settings)
+      end
+      firewalld_interface(dbus).reload
     end
   end
 end
@@ -110,4 +91,45 @@ end
 action_class do
   include FirewallCookbook::Helpers
   include FirewallCookbook::Helpers::FirewalldDBus
+
+  def service_settings(exists)
+    if Array(new_resource.includes).include?(new_resource.short)
+      raise ArgumentError, 'A service cannot include itself'
+    end
+
+    new_resource.class.state_properties.each_with_object({}) do |property, settings|
+      key = property.name
+      value = new_resource.public_send(key)
+      next if value.nil?
+      if exists
+        current = current_resource.public_send(key)
+        next if current == value
+        next if current.nil? && (value == [] || value == {})
+      end
+
+      field = key == :module_names ? 'modules' : key.to_s
+      settings[field] = service_value(key, value)
+    end
+  end
+
+  def service_value(key, value)
+    case key
+    when :ports, :source_ports
+      pairs = value.map do |entry|
+        unless entry.is_a?(String) && entry.match?(%r{\A[^/\s]+/(tcp|udp|sctp|dccp)\z})
+          raise ArgumentError, "Expected port/protocol in #{key}"
+        end
+        entry.split('/')
+      end
+      DBus.variant('a(ss)', pairs)
+    when :destination
+      raise ArgumentError, 'Expected ipv4 or ipv6 destinations' unless (value.keys - %w(ipv4 ipv6)).empty?
+
+      DBus.variant('a{ss}', value)
+    when :module_names, :protocols, :includes, :helpers
+      DBus.variant('as', value)
+    else
+      value
+    end
+  end
 end
