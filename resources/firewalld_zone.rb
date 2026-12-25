@@ -14,9 +14,9 @@ property :forward,
          [true, false],
          description: 'see forward tag in firewalld.zone(5).'
 property :forward_ports,
-         [Array, String],
-         description: 'array of (port, protocol, to-port, to-addr). See forward-port tag in firewalld.zone(5).',
-         coerce: proc { |o| Array(o) }
+         [Array, String, Hash],
+         description: 'One or more port forwarding strings or hashes with port, protocol, to_port and to_address.',
+         coerce: proc { |value| normalise_forward_ports(value) }
 property :icmp_block_inversion,
          [true, false],
          description: 'see icmp-block-inversion tag in firewalld.zone(5).'

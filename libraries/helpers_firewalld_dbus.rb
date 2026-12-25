@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'shellwords'
+require 'ipaddr'
 
 module FirewallCookbook
   module Helpers
@@ -73,12 +74,7 @@ module FirewallCookbook
         when 'ports', 'source_ports'
           value.map { |port| port.join('/') }
         when 'forward_ports'
-          value.map do |port, protocol, target_port, address|
-            result = "port=#{port}:proto=#{protocol}"
-            result << ":toport=#{target_port}" unless target_port.empty?
-            result << ":toaddr=#{address}" unless address.empty?
-            result
-          end
+          value.map { |tuple| format_forward_port(*tuple) }
         else
           value
         end
@@ -88,12 +84,52 @@ module FirewallCookbook
         desired && current.map { |rule| Shellwords.split(rule) }.sort == desired.map { |rule| Shellwords.split(rule) }.sort
       end
 
-      # port=portid[-portid]:proto=protocol[:toport=portid[-portid]][:toaddr=address[/mask]]
-      def parse_forward_ports(forward_ports)
-        match = forward_ports.match(/\Aport=([^:]+):proto=([^:]+)(?::toport=([^:]*))?(?::toaddr=(.+))?\z/)
-        raise ArgumentError, "Invalid forward port: #{forward_ports}" unless match
+      def format_forward_port(port, protocol, target_port, address)
+        result = "port=#{port}:proto=#{protocol}"
+        result << ":toport=#{target_port}" unless target_port.empty?
+        result << ":toaddr=#{address}" unless address.empty?
+        result
+      end
 
-        match.captures.map { |value| value || '' }
+      def normalise_forward_ports(value)
+        entries = value.is_a?(Array) ? value : [value]
+        entries.map { |entry| format_forward_port(*parse_forward_ports(entry)) }.uniq
+      end
+
+      def parse_forward_ports(entry)
+        if entry.is_a?(Hash)
+          fields = entry.transform_keys(&:to_s)
+          unknown = fields.keys - %w(port protocol to_port to_address)
+          raise ArgumentError, "Unknown forward port fields: #{unknown.join(', ')}" unless unknown.empty?
+
+          port, protocol, target_port, address = fields.values_at('port', 'protocol', 'to_port', 'to_address').map(&:to_s)
+        else
+          match = entry.to_s.match(/\Aport=([^:]+):proto=([^:]+)(?::toport=([^:]*))?(?::toaddr=(.+))?\z/)
+          raise ArgumentError, "Invalid forward port: #{entry}" unless match
+
+          port, protocol, target_port, address = match.captures.map(&:to_s)
+        end
+
+        raise ArgumentError, 'Unsupported forward port protocol' unless %w(tcp udp sctp dccp).include?(protocol)
+        raise ArgumentError, 'Specify a destination port or address' if target_port.empty? && address.empty?
+
+        validate_forward_port(port)
+        validate_forward_port(target_port) unless target_port.empty?
+        ::IPAddr.new(address) unless address.empty?
+        [port, protocol, target_port, address]
+      rescue ::IPAddr::InvalidAddressError
+        raise ArgumentError, 'Invalid forward port destination address'
+      end
+
+      def validate_forward_port(value)
+        match = value.match(/\A(\d{1,5})(?:-(\d{1,5}))?\z/)
+        if match
+          first = match[1].to_i
+          last = (match[2] || match[1]).to_i
+          return if first.between?(1, 65_535) && last.between?(first, 65_535)
+        end
+
+        raise ArgumentError, "Invalid forward port or range: #{value}"
       end
 
       def forward_ports_to_dbus(new_resource)
